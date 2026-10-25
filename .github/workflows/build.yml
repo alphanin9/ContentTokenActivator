@@ -6,18 +6,39 @@ jobs:
     name: Build (${{ matrix.config }})
     runs-on: windows-latest
 
-    strategy:
-      matrix:
-        config: [ Debug, Release ]
-
     steps:
       - name: Checkout
-        uses: actions/checkout@v2
+        uses: actions/checkout@v4
+
+      - name: Create environment variables
+        run: |
+          $commitSha = (git rev-parse --short $env:GITHUB_SHA)
+          echo "COMMIT_SHA=${commitSha}" | Out-File -FilePath $env:GITHUB_ENV -Encoding UTF8 -Append
+
+      - name: Setup XMake
+        uses: xmake-io/github-action-setup-xmake@v1
         with:
-          submodules: recursive
+          xmake-version: latest
 
-      - name: Add MSBuild to PATH
-        uses: microsoft/setup-msbuild@v1.0.2
+      - name: Update XMake repo
+        run: xmake.exe repo --update
 
-      - name: Build
-        run: MSBuild.exe ContentTokenActivator.sln -v:minimal -m -property:Configuration=${{ matrix.config }}
+      - name: Configure XMake and install dependencies
+        run: xmake.exe config --yes
+
+      - name: Build and bundle with XMake
+        run: xmake.exe package
+
+      - name: Upload build
+        uses: actions/upload-artifact@v4
+        with:
+          name: content_token_activator_${{ env.COMMIT_SHA }}
+          path: packaging/
+          if-no-files-found: error
+
+      - name: Upload PDB
+        uses: actions/upload-artifact@v4
+        with:
+          name: content_token_activator_pdb_${{ env.COMMIT_SHA }}
+          path: packaging_pdb/
+          if-no-files-found: error

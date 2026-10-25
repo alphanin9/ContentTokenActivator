@@ -5,12 +5,6 @@ on:
     tags:
       - v*.*.*
 
-env:
-  # Path to the solution file relative to the root of the project.
-  SOLUTION_FILE_PATH: ./src/ContentTokenActivator.vcxproj
-  BUILD_CONFIGURATION: Release
-  BUILD_PLATFORM: x64
-
 permissions:
   contents: write
 
@@ -20,50 +14,33 @@ jobs:
 
     steps:
     - uses: actions/checkout@v4
-      with:
-        submodules: 'recursive'
 
     - name: Create environment variables
       run: |
           $versionPrefix = "refs/tags/v"
           $version = $env:GITHUB_REF.Substring($versionPrefix.Length)
-          $commitSha = (git rev-parse --short $env:GITHUB_SHA)
-          echo "COMMIT_SHA=${commitSha}" | Out-File -FilePath $env:GITHUB_ENV -Encoding UTF8 -Append
           echo "COMMIT_VERSION=${version}" | Out-File -FilePath $env:GITHUB_ENV -Encoding UTF8 -Append
-      
-    - name: Add MSBuild to PATH
-      uses: microsoft/setup-msbuild@v1.0.2
 
-    - name: Restore NuGet packages
-      working-directory: ${{env.GITHUB_WORKSPACE}}
-      run: nuget restore ${{env.SOLUTION_FILE_PATH}}
+    - name: Setup XMake
+      uses: xmake-io/github-action-setup-xmake@v1
+      with:
+        xmake-version: latest
 
-    - name: Build
-      working-directory: ${{env.GITHUB_WORKSPACE}}
-      run: msbuild /m /p:Configuration=${{env.BUILD_CONFIGURATION}} /p:Platform=${{env.BUILD_PLATFORM}} ${{env.SOLUTION_FILE_PATH}}
+    - name: Update XMake repo
+      run: xmake repo --update
+
+    - name: Configure XMake and install dependencies
+      run: xmake f -m release -y
+
+    - name: Build and bundle with XMake
+      run: xmake package
 
     - name: Prepare ZIP
       working-directory: ${{env.GITHUB_WORKSPACE}}
       run: |
-          $packagingDir = "./_packaging"
+          7z a ContentTokenActivator_${env:COMMIT_VERSION}.zip ./packaging/*
+          7z a ContentTokenActivator_${env:COMMIT_VERSION}_pdb.zip ./packaging_pdb/*
 
-          # Create the necessary directories
-          New-Item -ItemType directory -Path $packagingDir/red4ext/plugins/ContentTokenActivator
-          New-Item -ItemType directory -Path $packagingDir/bin/x64/plugins/cyber_engine_tweaks/mods/ContentTokenActivator
-
-          # Copy the build artifacts
-          Copy-Item -Path ./src/build/release/bin/ContentTokenActivator.dll -Destination $packagingDir/red4ext/plugins/ContentTokenActivator
-          Copy-Item -Path ./src/build/release/bin/ContentTokenActivator.pdb -Destination $packagingDir/red4ext/plugins/ContentTokenActivator
-
-          # Copy over CET component
-          Copy-Item -Path ./scripting/init.lua -Destination $packagingDir/bin/x64/plugins/cyber_engine_tweaks/mods/ContentTokenActivator
-
-          # Copy the license and third-party licenses
-          Copy-Item -Path ./LICENSE.md -Destination $packagingDir/red4ext/plugins/ContentTokenActivator/LICENSE.md
-          Copy-Item -Path ./THIRDPARTY_LICENSES.md -Destination $packagingDir/red4ext/plugins/ContentTokenActivator/THIRDPARTY_LICENSES.md
-          
-          # Create the ZIP file.
-          7z a ContentTokenActivator_${env:COMMIT_VERSION}.zip $packagingDir/*
     - name: Generate hash for .zip
       working-directory: ${{env.GITHUB_WORKSPACE}}
       run: |
@@ -81,5 +58,6 @@ jobs:
         body: |
           ### SHA256 of release:
           - ${{env.BUILD_SHA256}}
-        files: | 
+        files: |
           ContentTokenActivator_${{env.COMMIT_VERSION }}.zip
+          ContentTokenActivator_${env:COMMIT_VERSION}_pdb.zip

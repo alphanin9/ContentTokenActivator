@@ -363,3 +363,11 @@ FodyWeavers.xsd
 
 ### Custom ###
 build/
+.xmake/
+.xmake-cache/
+packaging/
+packaging_pdb/
+src/Config/
+
+compile_commands.json
+vsxmake*/
