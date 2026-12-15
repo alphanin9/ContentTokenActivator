@@ -1,5 +1,5 @@
 set_project("Content token activator")
-set_version("1.1.0", { build = "%y%m%d%H" })
+set_version("1.2.0", { build = "%y%m%d%H" })
 
 set_plat("windows")
 set_arch("x64")
